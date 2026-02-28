@@ -1,0 +1,1902 @@
+-- Dex Menu v1 (Lua-only, Native Draw UI)
+-- F1 to open
+
+local menuVisible = false
+local selectedIndex = 1
+local scrollOffset = 1
+local currentMenu = "main"
+local menuStack = {}
+local selectedPlayer = -1
+local spectatingTarget = -1
+local heldVehicle = 0
+
+local state = {
+    godMode = false,
+    superRun = false,
+    superJump = false,
+    noClip = false,
+    invisible = false,
+    infiniteStamina = false,
+    neverWanted = false,
+    autoRevive = false,
+    noRagdoll = false,
+    freeCam = false,
+    laserEyes = false,
+    rocketEyes = false,
+
+    infiniteAmmo = false,
+    noReload = false,
+    explosiveAmmo = false,
+    fireAmmo = false,
+
+    vehicleBoost = false,
+    vehicleFly = false,
+    vehicleJump = false,
+    rgbVehicle = false,
+    driftMode = false,
+    seatbelt = false,
+    spawnMaxed = true,
+    vehicleNoGravity = false,
+
+    nightVision = false,
+    thermalVision = false,
+    hud = true,
+    minimap = true,
+    rain = false,
+    blackWhite = false,
+    esp = false,
+    antiCuff = false,
+    antiTP = false,
+    antiGrab = false,
+    blockH = false,
+    superPunch = false,
+    freezeSelf = false,
+    soloSession = false,
+    noCollision = false,
+    desync = false,
+    autoRepair = false,
+    superHandling = false,
+    vehicleInvisible = false,
+    superBat = false,
+    blackHole = false,
+    grabThrowVehicle = false,
+
+    runSpeed = 1.49,
+    noClipSpeed = 0.8
+}
+
+local vehicleSpawnList = {
+    "adder", "zentorno", "t20", "oppressor2", "deluxo", "monster", "sultanrs",
+    "kuruma", "bati", "faggio", "taxi", "police", "buffalo", "elegy", "panto"
+}
+
+local teleportPoints = {
+    { "Legion", vector3(215.8, -809.7, 30.7) },
+    { "Airport", vector3(-1034.6, -2733.6, 20.1) },
+    { "Sandy", vector3(1742.0, 3296.0, 41.1) },
+    { "Paleto", vector3(-103.9, 6471.8, 31.6) },
+    { "Pier", vector3(-1845.0, -1223.0, 13.0) },
+    { "Mount Chiliad", vector3(501.8, 5604.6, 797.9) }
+}
+
+local menuDefs = {}
+
+local notify
+
+local animationDefs = {
+    lean = {dict="amb@world_human_leaning@male@wall@back@hands_together@base", clip="base", flag=49},
+    sit = {dict="anim@heists@prison_heistunfinished_biztarget_idle", clip="target_idle", flag=1},
+    sitchair = {dict="timetable@ron@ig_3_couch", clip="base", flag=1},
+    kneel = {dict="amb@medic@standing@kneel@base", clip="base", flag=1},
+    crossarms = {dict="amb@world_human_hang_out_street@female_arms_crossed@base", clip="base", flag=49},
+    think = {dict="misscarsteal4@aliens", clip="rehearsal_base_idle_director", flag=49},
+    surrender = {dict="random@arrests", clip="idle_2_hands_up", flag=49},
+    facepalm = {dict="anim@mp_player_intupperface_palm", clip="idle_a", flag=49},
+    fallover = {dict="random@drunk_driver_1", clip="drunk_fall_over", flag=0},
+
+    tbag = {dict="anim@mp_player_intcelebrationmale@air_shagging", clip="air_shagging", flag=49},
+    jerkoff = {dict="mp_player_int_upperwank", clip="mp_player_int_wank_01", flag=49},
+    finger = {dict="anim@mp_player_intselfiethe_bird", clip="idle_a", flag=49},
+    slowclap = {dict="anim@mp_player_intcelebrationmale@slow_clap", clip="slow_clap", flag=49},
+    clap = {dict="amb@world_human_cheering@male_a", clip="base", flag=49},
+    salute = {dict="anim@mp_player_intincarsalutestd@ds@", clip="idle_a", flag=49},
+    rock = {dict="anim@mp_player_intcelebrationmale@rock", clip="rock", flag=49},
+    choke = {dict="misscommon@response", clip="choking", flag=49},
+
+    dance = {dict="anim@amb@nightclub@dancers@podium_dancers@", clip="hi_dance_facedj_17_v2_male^5", flag=49},
+    dance2 = {dict="anim@amb@nightclub@mini@dance@dance_solo@male@var_b@", clip="high_center", flag=49},
+    dance3 = {dict="anim@amb@nightclub@mini@dance@dance_solo@female@var_a@", clip="high_center", flag=49},
+    pushups = {dict="amb@world_human_push_ups@male@base", clip="base", flag=1},
+    situps = {dict="amb@world_human_sit_ups@male@base", clip="base", flag=1},
+    yoga = {dict="amb@world_human_yoga@male@base", clip="base_a", flag=1},
+    bark = {dict="creatures@rottweiler@amb@world_dog_barking@idle_a", clip="idle_a", flag=49},
+    airguitar = {dict="anim@mp_player_intcelebrationmale@air_guitar", clip="air_guitar", flag=49},
+
+    box = {dict="anim@mp_player_intcelebrationmale@shadow_boxing", clip="shadow_boxing", flag=49},
+    shadowbox = {dict="anim@mp_player_intcelebrationmale@shadow_boxing", clip="shadow_boxing", flag=49},
+    fight = {dict="anim@mp_player_intcelebrationmale@fight", clip="fight", flag=49},
+    punch = {dict="melee@unarmed@streamed_core", clip="plyr_takedown_front_slap", flag=0},
+    threaten = {dict="rcmme_tracey1", clip="nervous_loop", flag=49},
+
+    handshake = {dict="mp_ped_interaction", clip="handshake_guy_a", flag=49},
+    hug = {dict="mp_ped_interaction", clip="kisses_guy_a", flag=49},
+    wave = {dict="friends@frj@ig_1", clip="wave_a", flag=49},
+    copidle = {dict="amb@world_human_cop_idles@male@base", clip="base", flag=49},
+    mechanic = {dict="mini@repair", clip="fixing_a_ped", flag=49},
+    notepad = {dict="missheistdockssetup1clipboard@base", clip="base", flag=49},
+    clipboard = {dict="missfam4", clip="base", flag=49},
+
+    lapdance = {dict="mini@strip_club@lap_dance@ld_girl_a_song_a_p1", clip="ld_girl_a_song_a_p1_f", flag=49},
+    strip = {dict="mini@strip_club@private_dance@part1", clip="priv_dance_p1", flag=49},
+    twerk = {dict="switch@trevor@mocks_lapdance", clip="001443_01_trvs_28_idle_stripper", flag=49},
+    hump = {dict="anim@mp_player_intcelebrationfemale@air_shagging", clip="air_shagging", flag=49},
+    doggy = {dict="rcmpaparazzo_2", clip="shag_loop_poppy", flag=49},
+    bj = {dict="mini@prostitutes@sexnorm_veh", clip="bj_loop_prostitute", flag=49},
+    sexypose = {dict="mini@strip_club@idles@stripper", clip="stripper_idle_02", flag=49}
+}
+
+local function playEmote(emote)
+    if not emote or emote == "" then return end
+    local def = animationDefs[emote]
+    local ped = PlayerPedId()
+
+    if def then
+        RequestAnimDict(def.dict)
+        local timeout = GetGameTimer() + 4000
+        while not HasAnimDictLoaded(def.dict) and GetGameTimer() < timeout do
+            Wait(0)
+        end
+
+        if HasAnimDictLoaded(def.dict) then
+            TaskPlayAnim(ped, def.dict, def.clip, 8.0, -8.0, -1, def.flag or 49, 0.0, false, false, false)
+            notify("~b~Animation: " .. emote)
+            return
+        end
+    end
+
+    notify("~r~Animation not available: " .. emote)
+end
+
+local freecam = {
+    cam = nil,
+    speed = 0.9,
+    propModel = "prop_tool_broom",
+    optionIndex = 1,
+    options = {
+        "TP To Look",
+        "Rocket Shoot",
+        "Taze Target",
+        "Kill Target",
+        "Bug Player",
+        "Bug Vehicle",
+        "Rain Vehicles (CTRL)",
+        "Spawn Cargo Plane",
+        "Spawn Tug Boat",
+        "Remove Wheels",
+        "Spawn Prop",
+        "Set Spawn Prop"
+    }
+}
+
+local exploitObjectModels = {
+    door = "prop_ld_garaged_01",
+    wheel = "prop_wheel_tyre",
+    battery = "prop_car_battery_01",
+    drill = "hei_prop_heist_drill"
+}
+
+local playerTabs = {"Self", "Movement", "Visuals"}
+local playerTabIndex = 1
+local onlineTabs = {"Main", "Troll"}
+local onlineTabIndex = 1
+local vehicleTabs = {"Vehicle", "Upgrade"}
+local vehicleTabIndex = 1
+local combatTabs = {"Weapon", "Attachments", "Weapons"}
+local combatTabIndex = 1
+local teleportTabs = {"Pre Made", "Save"}
+local teleportTabIndex = 1
+local smoothSelectY = nil
+local savedTeleports = {}
+local lastAntiTPCoords = nil
+local lastRocketEyeShot = 0
+local toggleLerp = {}
+
+local triggerExecutor = {
+    open = false,
+    input = "",
+    charIndex = 1,
+    chars = "abcdefghijklmnopqrstuvwxyz0123456789:_."
+}
+
+local uiNotifies = {}
+
+-- Layout (Phaze-like compact panel size)
+local menuX = 0.125
+local menuY = 0.28
+local menuWidth = 0.19
+local headerHeight = 0.078
+local tabHeight = 0.027
+local itemHeight = 0.026
+local maxVisibleItems = 11
+local bannerPlaceholderUrl = "https://i.imghippo.com/files/tV5406Mc.png"
+local bannerTextureDict = "dexmenu_banner_txd"
+local bannerTextureName = "dexmenu_banner_tex"
+local bannerDui = nil
+local bannerReady = false
+local bannerLastUrl = nil
+
+local function ensureMenuTextureDict()
+    if not HasStreamedTextureDictLoaded("commonmenu") then
+        RequestStreamedTextureDict("commonmenu", true)
+    end
+end
+
+local function resolveBannerSource(url)
+    if not url or url == "" then return url end
+    local id = string.match(url, "^https?://ibb%.co/([%w%-_]+)$")
+    if id then
+        return "https://ibb.co/download/" .. id
+    end
+    return url
+end
+
+local function destroyBannerDui()
+    if bannerDui then
+        DestroyDui(bannerDui)
+        bannerDui = nil
+    end
+    bannerReady = false
+end
+
+local function ensureBannerTexture()
+    if bannerLastUrl ~= bannerPlaceholderUrl then
+        destroyBannerDui()
+        bannerLastUrl = bannerPlaceholderUrl
+    end
+
+    if bannerReady or not bannerPlaceholderUrl or bannerPlaceholderUrl == "" then
+        return
+    end
+
+    bannerDui = CreateDui(resolveBannerSource(bannerPlaceholderUrl), 1024, 256)
+    local duiHandle = GetDuiHandle(bannerDui)
+    if duiHandle and duiHandle ~= "" then
+        local txd = CreateRuntimeTxd(bannerTextureDict)
+        CreateRuntimeTextureFromDuiHandle(txd, bannerTextureName, duiHandle)
+        bannerReady = true
+    end
+end
+
+local function drawCurvedPanel(x, y, w, h, r, g, b, a)
+    if HasStreamedTextureDictLoaded("commonmenu") then
+        DrawSprite("commonmenu", "interaction_bgd", x, y, w, h, 0.0, r, g, b, a)
+    else
+        DrawRect(x, y, w, h, r, g, b, a)
+    end
+end
+
+local function drawText(text, x, y, scale, font, color, center, shadow)
+    SetTextFont(font or 0)
+    SetTextScale(scale, scale)
+    SetTextColour(color[1], color[2], color[3], color[4] or 255)
+    SetTextWrap(0.0, 1.0)
+    SetTextCentre(center or false)
+    if shadow then SetTextDropShadow() end
+    BeginTextCommandDisplayText("STRING")
+    AddTextComponentSubstringPlayerName(text)
+    EndTextCommandDisplayText(x, y)
+end
+
+notify = function(msg)
+    table.insert(uiNotifies, {
+        text = tostring(msg),
+        start = GetGameTimer(),
+        life = 2800
+    })
+end
+
+local function getPedVeh()
+    local ped = PlayerPedId()
+    if IsPedInAnyVehicle(ped, false) then
+        return ped, GetVehiclePedIsIn(ped, false)
+    end
+    return ped, 0
+end
+
+local function camDirFromRot(rot)
+    local x = math.rad(rot.x)
+    local z = math.rad(rot.z)
+    local cx = math.abs(math.cos(x))
+    return vector3(-math.sin(z) * cx, math.cos(z) * cx, math.sin(x))
+end
+
+local function getActiveLookCamera()
+    if state.freeCam and freecam.cam then
+        return GetCamCoord(freecam.cam), GetCamRot(freecam.cam, 2)
+    end
+    return GetGameplayCamCoord(), GetGameplayCamRot(2)
+end
+
+local function camDir()
+    local _, r = getActiveLookCamera()
+    return camDirFromRot(r)
+end
+
+local function requestModel(model)
+    local hash = type(model) == "number" and model or joaat(model)
+    RequestModel(hash)
+    while not HasModelLoaded(hash) do Wait(0) end
+    return hash
+end
+
+local function setEntityCoordsSafe(coords, reason)
+    local ped, veh = getPedVeh()
+    if veh ~= 0 then
+        SetEntityCoords(veh, coords.x, coords.y, coords.z, false, false, false, false)
+    else
+        SetEntityCoords(ped, coords.x, coords.y, coords.z, false, false, false, false)
+    end
+    notify(reason or "~b~Teleported")
+end
+
+local function openKeyboard(prompt, default)
+    local input = default or ""
+    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.:/ "
+    local charIndex = 1
+
+    while true do
+        Wait(0)
+
+        DisableControlAction(0, 24, true)
+        DisableControlAction(0, 25, true)
+        DisableControlAction(0, 37, true)
+        DisableControlAction(0, 200, true)
+
+        local x = 0.5
+        local y = 0.875
+        local panelW = 0.46
+        local panelH = 0.07
+        local inputW = 0.42
+        local inputH = 0.024
+
+        DrawRect(x, y, panelW, panelH, 5, 5, 8, 235)
+        DrawRect(x, y - (panelH / 2) + 0.002, panelW, 0.0025, 55, 95, 200, 255)
+        drawText(prompt or "Type", x, y - 0.028, 0.24, 0, {240, 240, 245, 255}, true, false)
+
+        DrawRect(x, y + 0.004, inputW, inputH, 1, 1, 1, 230)
+        drawText(input ~= "" and input or "|", x, y - 0.004, 0.23, 0, {230, 230, 240, 255}, true, false)
+
+        local currentChar = string.sub(chars, charIndex, charIndex)
+        drawText(("Char: [%s]"):format(currentChar == " " and "space" or currentChar), x, y + 0.018, 0.20, 0, {180, 210, 255, 240}, true, false)
+        drawText("LEFT/RIGHT: Char  E: Add  BACKSPACE: Delete  ENTER: Confirm  ESC: Cancel", x, y + 0.03, 0.18, 0, {180, 200, 255, 240}, true, false)
+
+        if IsControlJustPressed(0, 175) then
+            charIndex = charIndex + 1
+            if charIndex > #chars then charIndex = 1 end
+            PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+        elseif IsControlJustPressed(0, 174) then
+            charIndex = charIndex - 1
+            if charIndex < 1 then charIndex = #chars end
+            PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+        elseif IsControlJustPressed(0, 38) then
+            input = input .. string.sub(chars, charIndex, charIndex)
+            PlaySoundFrontend(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+        elseif IsControlJustPressed(0, 177) then
+            if #input > 0 then
+                input = string.sub(input, 1, #input - 1)
+                PlaySoundFrontend(-1, "BACK", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            else
+                return nil
+            end
+        elseif IsControlJustPressed(0, 191) then
+            return input
+        elseif IsControlJustPressed(0, 200) then
+            return nil
+        end
+    end
+end
+
+local function pushMenu(menuName)
+    table.insert(menuStack, { menu = currentMenu, index = selectedIndex, scroll = scrollOffset })
+    currentMenu = menuName
+    selectedIndex = 1
+    scrollOffset = 1
+end
+
+local function popMenu()
+    local prev = table.remove(menuStack)
+    if prev then
+        currentMenu = prev.menu
+        selectedIndex = prev.index
+        scrollOffset = prev.scroll
+    else
+        menuVisible = false
+    end
+end
+
+local function getDynamicPlayerItems()
+    local items = {}
+    for _, pid in ipairs(GetActivePlayers()) do
+        if pid ~= PlayerId() then
+            local name = GetPlayerName(pid) or ("ID " .. tostring(pid))
+            table.insert(items, {
+                label = name,
+                type = "action",
+                action = function()
+                    selectedPlayer = pid
+                    onlineTabIndex = 1
+                    pushMenu("online_actions")
+                end
+            })
+        end
+    end
+    if #items == 0 then
+        table.insert(items, { label = "No players", type = "action", action = function() end })
+    end
+    table.insert(items, { label = "Back", type = "action", action = popMenu })
+    return items
+end
+
+local function doTargetAction(cb)
+    if selectedPlayer == -1 or not NetworkIsPlayerActive(selectedPlayer) then
+        notify("~r~Select a player first")
+        return
+    end
+    local tp = GetPlayerPed(selectedPlayer)
+    if tp == 0 then
+        notify("~r~Target unavailable")
+        return
+    end
+    cb(tp)
+end
+
+local function getSelectedTargetServerId()
+    if selectedPlayer == -1 or not NetworkIsPlayerActive(selectedPlayer) then
+        return nil
+    end
+    return GetPlayerServerId(selectedPlayer)
+end
+
+local function requestEntityControl(entity, attempts)
+    if entity == 0 or not DoesEntityExist(entity) then return false end
+    if NetworkHasControlOfEntity(entity) then return true end
+    local tries = attempts or 40
+    for _ = 1, tries do
+        NetworkRequestControlOfEntity(entity)
+        if NetworkHasControlOfEntity(entity) then
+            return true
+        end
+        Wait(0)
+    end
+    return NetworkHasControlOfEntity(entity)
+end
+
+function getLookRaycast(maxDist, flags)
+    local camCoord, camRot = getActiveLookCamera()
+    local dir = camDirFromRot(camRot)
+    local dest = camCoord + (dir * (maxDist or 400.0))
+    local ray = StartShapeTestRay(camCoord.x, camCoord.y, camCoord.z, dest.x, dest.y, dest.z, flags or -1, PlayerPedId(), 7)
+    local _, hit, endCoords, _, hitEntity = GetShapeTestResult(ray)
+    if hit == 1 then return endCoords, hitEntity end
+    return dest, 0
+end
+
+local function getLookPed(maxDist)
+    local _, ent = getLookRaycast(maxDist or 500.0, 12)
+    if ent ~= 0 and DoesEntityExist(ent) and IsEntityAPed(ent) then
+        return ent
+    end
+    return 0
+end
+
+local function getLookVehicle(maxDist)
+    local _, ent = getLookRaycast(maxDist or 500.0, 10)
+    if ent ~= 0 and DoesEntityExist(ent) and IsEntityAVehicle(ent) then
+        return ent
+    end
+    return 0
+end
+
+local function KickPlayerFromVehicle(targetPlayerId)
+    local targetPed = GetPlayerPed(targetPlayerId)
+    if targetPed == 0 then return false end
+    local vehicle = GetVehiclePedIsIn(targetPed, false)
+    if vehicle == 0 then return false end
+
+    requestEntityControl(vehicle, 50)
+    Wait(100)
+    SetVehicleExclusiveDriver_2(vehicle, PlayerPedId(), 1)
+    SetPedIntoVehicle(PlayerPedId(), vehicle, -1)
+    Wait(100)
+    SetVehicleExclusiveDriver_2(vehicle, 0, 0)
+    return true
+end
+
+local function copyOutfitFromPed(tp)
+    local me = PlayerPedId()
+    for comp = 0, 11 do
+        local d = GetPedDrawableVariation(tp, comp)
+        local t = GetPedTextureVariation(tp, comp)
+        SetPedComponentVariation(me, comp, d, t, 2)
+    end
+    for prop = 0, 7 do
+        local pd = GetPedPropIndex(tp, prop)
+        local pt = GetPedPropTextureIndex(tp, prop)
+        if pd >= 0 then
+            SetPedPropIndex(me, prop, pd, pt, true)
+        else
+            ClearPedProp(me, prop)
+        end
+    end
+    notify("~b~Outfit copied")
+end
+
+local function attachVehicleToPed(veh, ped)
+    if veh == 0 or ped == 0 then return end
+    requestEntityControl(veh, 40)
+    AttachEntityToEntity(veh, ped, 0, 0.0, 0.0, 1.2, 0.0, 0.0, 0.0, false, false, false, false, 2, true)
+end
+
+local function getPedVehicleSafe(ped)
+    if ped == 0 then return 0 end
+    if IsPedInAnyVehicle(ped, false) then
+        return GetVehiclePedIsIn(ped, false)
+    end
+    return 0
+end
+
+local function deleteVehicleSafe(veh)
+    if veh ~= 0 and DoesEntityExist(veh) then
+        SetEntityAsMissionEntity(veh, true, true)
+        DeleteVehicle(veh)
+        DeleteEntity(veh)
+    end
+end
+
+local function eachNearbyVehicle(radius, cb)
+    local me = GetEntityCoords(PlayerPedId())
+    for _, veh in ipairs(GetGamePool("CVehicle")) do
+        if DoesEntityExist(veh) then
+            local c = GetEntityCoords(veh)
+            if #(c - me) <= radius then
+                cb(veh, c)
+            end
+        end
+    end
+end
+
+local function getCurrentItems()
+    local menu = menuDefs[currentMenu]
+    if not menu then return {} end
+    if menu.dynamic then return menu.dynamic() end
+    return menu.items or {}
+end
+
+local function spawnVehicle(model)
+    local hash = requestModel(model)
+    local ped = PlayerPedId()
+    local c = GetEntityCoords(ped)
+    local v = CreateVehicle(hash, c.x, c.y + 3.0, c.z, GetEntityHeading(ped), true, false)
+    SetVehicleOnGroundProperly(v)
+    SetPedIntoVehicle(ped, v, -1)
+
+    if state.spawnMaxed then
+        SetVehicleModKit(v, 0)
+        for modType = 0, 16 do
+            local count = GetNumVehicleMods(v, modType)
+            if count > 0 then SetVehicleMod(v, modType, count - 1, false) end
+        end
+        ToggleVehicleMod(v, 18, true)
+        ToggleVehicleMod(v, 22, true)
+        SetVehicleTyresCanBurst(v, false)
+    end
+    notify("~b~Spawned vehicle: " .. tostring(model))
+end
+
+local function getCamLookTarget(maxDist)
+    return select(1, getLookRaycast(maxDist or 400.0, -1))
+end
+
+local function spawnEngineAt(coords)
+    local hash = requestModel("prop_car_engine_01")
+    local obj = CreateObjectNoOffset(hash, coords.x, coords.y, coords.z, true, true, false)
+    SetEntityCollision(obj, true, true)
+    SetEntityDynamic(obj, true)
+end
+
+local function spawnWorldObject(modelName, coords)
+    local hash = requestModel(modelName)
+    local obj = CreateObjectNoOffset(hash, coords.x, coords.y, coords.z, true, true, false)
+    if obj ~= 0 then
+        SetEntityAsMissionEntity(obj, true, true)
+        SetEntityCollision(obj, true, true)
+        SetEntityDynamic(obj, true)
+    end
+    return obj
+end
+
+local function spamObjectAtLook(modelName, count, spread, zLift)
+    local base = getCamLookTarget(900.0)
+    count = tonumber(count) or 8
+    spread = tonumber(spread) or 1.5
+    zLift = tonumber(zLift) or 0.0
+
+    for i = 1, count do
+        local offX = math.random() * spread * 2.0 - spread
+        local offY = math.random() * spread * 2.0 - spread
+        local offZ = zLift + (i * 0.03)
+        spawnWorldObject(modelName, vector3(base.x + offX, base.y + offY, base.z + offZ))
+    end
+
+    notify(("~b~Spawned %s x%d"):format(modelName, count))
+end
+
+local function spamExploitObject(kind)
+    local model = exploitObjectModels[kind]
+    if not model then return end
+    spamObjectAtLook(model, 18, 2.4, 0.1)
+end
+
+local function deleteCurrentVehicle()
+    local _, v = getPedVeh()
+    if v == 0 then
+        notify("~y~You are not in a vehicle")
+        return
+    end
+    requestEntityControl(v, 50)
+    SetEntityAsMissionEntity(v, true, true)
+    DeleteVehicle(v)
+    if DoesEntityExist(v) then
+        DeleteEntity(v)
+    end
+    notify("~b~Delete vehicle requested")
+end
+
+local function spawnCargoAbove(coords)
+    local hash = requestModel("cargoplane")
+    CreateVehicle(hash, coords.x, coords.y, coords.z + 25.0, math.random(0, 359) + 0.0, true, false)
+    notify("~b~Spawned vehicle: cargoplane")
+end
+
+local function spawnTugAbove(coords)
+    local hash = requestModel("tug")
+    CreateVehicle(hash, coords.x, coords.y, coords.z + 22.0, math.random(0, 359) + 0.0, true, false)
+    notify("~b~Spawned vehicle: tug")
+end
+
+local function rainVehiclesOnTarget()
+    local base = nil
+
+    if state.freeCam and freecam.cam then
+        base = getCamLookTarget(700.0)
+    else
+        local lookedPed = getLookPed(600.0)
+        if lookedPed ~= 0 then
+            base = GetEntityCoords(lookedPed)
+        elseif selectedPlayer ~= -1 and NetworkIsPlayerActive(selectedPlayer) then
+            local tp = GetPlayerPed(selectedPlayer)
+            if tp ~= 0 then base = GetEntityCoords(tp) end
+        end
+    end
+
+    if not base then
+        notify("~y~Look at a player/spot or select a player")
+        return
+    end
+
+    local models = {"panto", "blista", "sultan", "adder"}
+    for i = 1, 8 do
+        local m = models[math.random(1, #models)]
+        local hash = requestModel(m)
+        local veh = CreateVehicle(hash, base.x + math.random(-8,8), base.y + math.random(-8,8), base.z + 26.0 + i, math.random(0, 359) + 0.0, true, false)
+        if veh ~= 0 then
+            SetEntityVelocity(veh, 0.0, 0.0, -16.0)
+            SetTimeout(5000, function()
+                if DoesEntityExist(veh) then
+                    SetEntityAsMissionEntity(veh, true, true)
+                    DeleteVehicle(veh)
+                end
+            end)
+        end
+    end
+end
+
+local function doFreecamAction(index)
+    local action = freecam.options[index]
+    if not action then return end
+
+    if action == "TP To Look" then
+        local hit = getCamLookTarget(500.0)
+        setEntityCoordsSafe(vector3(hit.x, hit.y, hit.z + 1.0))
+
+    elseif action == "Rocket Shoot" then
+        local camPos, camRot = getActiveLookCamera()
+        local dir = camDirFromRot(camRot)
+        local from = camPos + (dir * 1.6)
+        local to = getCamLookTarget(1200.0)
+        local ped = PlayerPedId()
+        RequestWeaponAsset(joaat("WEAPON_RPG"), 31, 0)
+        ShootSingleBulletBetweenCoords(from.x, from.y, from.z, to.x, to.y, to.z, 250, true, joaat("WEAPON_RPG"), ped, true, false, 2500.0)
+
+    elseif action == "Taze Target" then
+        local tp = getLookPed(500.0)
+        if tp == 0 then return notify("~y~Look at a player") end
+        local c = GetEntityCoords(tp)
+        ShootSingleBulletBetweenCoords(c.x, c.y, c.z + 1.0, c.x, c.y, c.z, 1, true, joaat("WEAPON_STUNGUN"), PlayerPedId(), true, false, 0.0)
+
+    elseif action == "Kill Target" then
+        local tp = getLookPed(500.0)
+        if tp == 0 then return notify("~y~Look at a player") end
+        SetEntityHealth(tp, 0)
+
+    elseif action == "Bug Player" then
+        local tp = getLookPed(500.0)
+        if tp == 0 then return notify("~y~Look at a player") end
+        SetPedToRagdoll(tp, 3500, 3500, 0, true, true, false)
+        ApplyForceToEntity(tp, 1, 0.0, 0.0, 12.0, 0.0, 0.0, 0.0, false, false, true, false, false, true)
+
+    elseif action == "Bug Vehicle" then
+        local veh = getLookVehicle(500.0)
+        if veh == 0 then return notify("~y~Look at a vehicle") end
+        requestEntityControl(veh, 50)
+        SetVehicleEngineHealth(veh, -4000.0)
+        for i = 0, 7 do SetVehicleTyreBurst(veh, i, true, 1000.0) end
+        SetEntityVelocity(veh, 0.0, 0.0, 8.0)
+
+    elseif action == "Rain Vehicles (CTRL)" then
+        rainVehiclesOnTarget()
+
+    elseif action == "Spawn Cargo Plane" then
+        local c = getCamLookTarget(1100.0)
+        spawnCargoAbove(c)
+
+    elseif action == "Spawn Tug Boat" then
+        local c = getCamLookTarget(1100.0)
+        spawnTugAbove(c)
+
+    elseif action == "Remove Wheels" then
+        local veh = getLookVehicle(500.0)
+        if veh == 0 then return notify("~y~Look at a vehicle") end
+        requestEntityControl(veh, 50)
+        for i = 0, 7 do
+            SetVehicleTyreBurst(veh, i, true, 1000.0)
+        end
+        notify("~b~Wheels removed")
+
+    elseif action == "Spawn Prop" then
+        local c = getCamLookTarget(900.0)
+        spawnWorldObject(freecam.propModel, vector3(c.x, c.y, c.z + 0.15))
+        notify("~b~Spawned prop: " .. tostring(freecam.propModel))
+
+    elseif action == "Set Spawn Prop" then
+        local model = openKeyboard("Prop model", freecam.propModel or "prop_tool_broom")
+        if model and model ~= "" then
+            freecam.propModel = model
+            notify("~b~Freecam prop: " .. model)
+        end
+    end
+end
+
+local function getPlayerItems()
+    if playerTabIndex == 1 then
+        return {
+            { label = "God Mode", type = "toggle", key = "godMode" },
+            { label = "Invisible", type = "toggle", key = "invisible" },
+            { label = "Infinite Stamina", type = "toggle", key = "infiniteStamina" },
+            { label = "Auto Revive", type = "toggle", key = "autoRevive" },
+            { label = "No Ragdoll", type = "toggle", key = "noRagdoll" },
+            { label = "Lazer Eyes", type = "toggle", key = "laserEyes" },
+            { label = "Rocket Eyes", type = "toggle", key = "rocketEyes" },
+            { label = "Super Punch", type = "toggle", key = "superPunch" },
+            { label = "Freeze / Unfreeze Self", type = "toggle", key = "freezeSelf" },
+            { label = "Solo Session", type = "toggle", key = "soloSession" },
+            { label = "No Collision", type = "toggle", key = "noCollision" },
+            { label = "Dysnc", type = "toggle", key = "desync" },
+            { label = "Block H", type = "toggle", key = "blockH" },
+            { label = "Remove Handcuff", type = "action", action = function() SetEnableHandcuffs(PlayerPedId(), false); ClearPedTasksImmediately(PlayerPedId()); notify("~b~Handcuffs removed") end },
+            { label = "Release H Grab", type = "action", action = function() DetachEntity(PlayerPedId(), true, true); notify("~b~Released") end },
+            { label = "Set Armor", type = "action", action = function() SetPedArmour(PlayerPedId(), 100) end },
+            { label = "Heal", type = "action", action = function() SetEntityHealth(PlayerPedId(), GetEntityMaxHealth(PlayerPedId())) end },
+            { label = "Revive", type = "action", action = function() local p = PlayerPedId(); local c = GetEntityCoords(p); NetworkResurrectLocalPlayer(c.x, c.y, c.z, GetEntityHeading(p), true, false) end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    elseif playerTabIndex == 2 then
+        return {
+            { label = "Super Run", type = "toggle", key = "superRun" },
+            { label = "Super Jump", type = "toggle", key = "superJump" },
+            { label = "NoClip", type = "toggle", key = "noClip" },
+            { label = "FreeCam", type = "toggle", key = "freeCam" },
+            { label = "Speed +", type = "action", action = function() state.runSpeed = math.min(1.49, state.runSpeed + 0.1); notify(("~b~Run speed: %.2f"):format(state.runSpeed)) end },
+            { label = "Speed -", type = "action", action = function() state.runSpeed = math.max(1.0, state.runSpeed - 0.1); notify(("~b~Run speed: %.2f"):format(state.runSpeed)) end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    end
+
+    return {
+        { label = "Night Vision", type = "toggle", key = "nightVision", onChange = function(v) SetNightvision(v) end },
+        { label = "Thermal Vision", type = "toggle", key = "thermalVision", onChange = function(v) SetSeethrough(v) end },
+        { label = "Black & White", type = "toggle", key = "blackWhite" },
+        { label = "HUD", type = "toggle", key = "hud" },
+        { label = "Minimap", type = "toggle", key = "minimap" },
+        { label = "ESP Boxes", type = "toggle", key = "esp" },
+        { label = "Back", type = "action", action = popMenu }
+    }
+end
+
+local function getVehicleItems()
+    if vehicleTabIndex == 1 then
+        return {
+            { label = "Vehicle Boost", type = "toggle", key = "vehicleBoost" },
+            { label = "Vehicle Fly", type = "toggle", key = "vehicleFly" },
+            { label = "Bunny Hop", type = "toggle", key = "vehicleJump" },
+            { label = "Vehicle No Gravity", type = "toggle", key = "vehicleNoGravity" },
+            { label = "Drift Mode", type = "toggle", key = "driftMode" },
+            { label = "Auto Repair", type = "toggle", key = "autoRepair" },
+            { label = "Super Handeling", type = "toggle", key = "superHandling" },
+            { label = "Vehicle Invisable", type = "toggle", key = "vehicleInvisible" },
+            { label = "RGB Vehicle", type = "toggle", key = "rgbVehicle" },
+            { label = "Spawn Maxed", type = "toggle", key = "spawnMaxed" },
+            { label = "Spawn Presets", type = "submenu", target = "vehicle_spawn" },
+            { label = "Spawn by Name", type = "action", action = function()
+                local model = openKeyboard("Vehicle model", "adder")
+                if model and model ~= "" then spawnVehicle(model) end
+            end },
+            { label = "Flip Vehicle", type = "action", action = function() local _,v=getPedVeh() if v~=0 then SetVehicleOnGroundProperly(v) end end },
+            { label = "Slam Vehicle", type = "action", action = function() local _,v=getPedVeh() if v~=0 then SetEntityVelocity(v, 0.0, 0.0, -25.0) end end },
+            { label = "Engine Kill", type = "action", action = function() local _,v=getPedVeh() if v~=0 then SetVehicleEngineOn(v, false, true, true); SetVehicleEngineHealth(v, -4000.0) end end },
+            { label = "Fix Vehicle", type = "action", action = function() local _,v=getPedVeh() if v~=0 then SetVehicleFixed(v) SetVehicleDeformationFixed(v) end end },
+            { label = "Delete Vehicle", type = "action", action = deleteCurrentVehicle },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    end
+
+    return {
+        { label = "Max Upgrade", type = "action", action = function()
+            local _,v=getPedVeh()
+            if v ~= 0 then
+                SetVehicleModKit(v, 0)
+                for modType=0,16 do
+                    local count=GetNumVehicleMods(v, modType)
+                    if count > 0 then SetVehicleMod(v, modType, count - 1, false) end
+                end
+                ToggleVehicleMod(v, 18, true)
+                ToggleVehicleMod(v, 22, true)
+            end
+        end },
+        { label = "Change Licence Plate", type = "action", action = function()
+            local txt = openKeyboard("Plate text", "DEXMENU")
+            local _,v=getPedVeh()
+            if v ~= 0 and txt and txt ~= "" then SetVehicleNumberPlateText(v, txt) end
+        end },
+        { label = "Random Colour", type = "action", action = function()
+            local _,v=getPedVeh()
+            if v ~= 0 then SetVehicleCustomPrimaryColour(v, math.random(0,255), math.random(0,255), math.random(0,255)) end
+        end },
+        { label = "Back", type = "action", action = popMenu }
+    }
+end
+
+local function getCombatItems()
+    if combatTabIndex == 1 then
+        return {
+            { label = "Explosive Ammo", type = "toggle", key = "explosiveAmmo" },
+            { label = "Fire Ammo", type = "toggle", key = "fireAmmo" },
+            { label = "Infinite Ammo", type = "toggle", key = "infiniteAmmo" },
+            { label = "No Reload", type = "toggle", key = "noReload" },
+            { label = "Super Bat", type = "toggle", key = "superBat", onChange = function(v) if v then GiveWeaponToPed(PlayerPedId(), joaat("WEAPON_BAT"), 1, false, true); notify("~b~Super Bat equipped") end end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    elseif combatTabIndex == 2 then
+        return {
+            { label = "Max Ammo Current", type = "action", action = function()
+                local ped = PlayerPedId()
+                local _, w = GetCurrentPedWeapon(ped, true)
+                if w and w ~= 0 then SetPedAmmo(ped, w, 9999) end
+            end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    end
+
+    local presets = {
+        {"Pistol", "weapon_pistol"},
+        {"Combat Pistol", "weapon_combatpistol"},
+        {"SMG", "weapon_smg"},
+        {"Carbine Rifle", "weapon_carbinerifle"},
+        {"Pump Shotgun", "weapon_pumpshotgun"},
+        {"Sniper", "weapon_sniperrifle"},
+        {"RPG", "weapon_rpg"}
+    }
+
+    local items = {}
+    for _, w in ipairs(presets) do
+        table.insert(items, { label = "Weapons: " .. w[1], type = "action", action = function()
+            local ped = PlayerPedId()
+            local hash = joaat(w[2])
+            GiveWeaponToPed(ped, hash, 9999, false, true)
+            SetPedAmmo(ped, hash, 9999)
+            notify("~b~Spawned " .. w[1])
+        end })
+    end
+    table.insert(items, { label = "Spawn by Name", type = "action", action = function()
+        local name = openKeyboard("Weapon model (example: weapon_assaultrifle)", "weapon_pistol")
+        if name and name ~= "" then
+            local hash = joaat(name)
+            GiveWeaponToPed(PlayerPedId(), hash, 9999, false, true)
+            SetPedAmmo(PlayerPedId(), hash, 9999)
+            notify("~b~Spawned " .. name)
+        end
+    end })
+    table.insert(items, { label = "Back", type = "action", action = popMenu })
+    return items
+end
+
+local function getTeleportItems()
+    if teleportTabIndex == 1 then
+        local items = {
+            { label = "Waypoint", type = "action", action = function()
+                local b=GetFirstBlipInfoId(8)
+                if b~=0 then
+                    local c=GetBlipInfoIdCoord(b)
+                    setEntityCoordsSafe(vector3(c.x, c.y, c.z + 1.0), "~b~Teleported to waypoint")
+                end
+            end }
+        }
+        for _, t in ipairs(teleportPoints) do
+            table.insert(items, { label = t[1], type = "action", action = function() setEntityCoordsSafe(t[2]) end })
+        end
+        table.insert(items, { label = "Back", type = "action", action = popMenu })
+        return items
+    end
+
+    local items = {
+        { label = "Save Current Location", type = "action", action = function()
+            local c = GetEntityCoords(PlayerPedId())
+            table.insert(savedTeleports, { name = ("Saved %d"):format(#savedTeleports + 1), coords = vector3(c.x, c.y, c.z) })
+            notify("~b~Location saved")
+        end }
+    }
+    for i, t in ipairs(savedTeleports) do
+        table.insert(items, { label = "Load " .. t.name, type = "action", action = function() setEntityCoordsSafe(t.coords) end })
+        table.insert(items, { label = "Delete " .. t.name, type = "action", action = function() table.remove(savedTeleports, i) end })
+    end
+    table.insert(items, { label = "Back", type = "action", action = popMenu })
+    return items
+end
+
+menuDefs = {
+    main = {
+        title = "Main",
+        items = {
+            { label = "Player", type = "submenu", target = "player" },
+            { label = "Online Players", type = "submenu", target = "online_list" },
+            { label = "Vehicle", type = "submenu", target = "vehicle" },
+            { label = "Combat", type = "submenu", target = "combat" },
+            { label = "Teleportation", type = "submenu", target = "teleport" },
+            { label = "Miscellaneous", type = "submenu", target = "misc" },
+            { label = "Destroyer", type = "submenu", target = "destroyer" },
+            { label = "Animations", type = "submenu", target = "animations" },
+            { label = "Exploits", type = "submenu", target = "exploits" },
+            { label = "Settings", type = "submenu", target = "settings" }
+        }
+    },
+
+    player = {
+        title = "Player",
+        dynamic = getPlayerItems
+    },
+
+    online_list = { title = "Online Players", dynamic = getDynamicPlayerItems },
+
+    online_actions = {
+        title = "Player Actions",
+        dynamic = function()
+            local name = selectedPlayer ~= -1 and (GetPlayerName(selectedPlayer) or "Target") or "Target"
+            if onlineTabIndex == 1 then
+                return {
+                    { label = "Selected: " .. name, type = "action", action = function() end },
+                    { label = "Teleport To Player", type = "action", action = function() doTargetAction(function(tp) local c = GetEntityCoords(tp); setEntityCoordsSafe(vector3(c.x + 2.0, c.y, c.z), "~b~Teleported to player") end) end },
+                    { label = "Copy Outfit", type = "action", action = function() doTargetAction(copyOutfitFromPed) end },
+                    { label = "Spectate Player (Toggle)", type = "action", action = function() doTargetAction(function(tp) if spectatingTarget == selectedPlayer then NetworkSetInSpectatorMode(false, PlayerPedId()); spectatingTarget = -1; notify("~b~Spectate off") else NetworkSetInSpectatorMode(true, tp); spectatingTarget = selectedPlayer; notify("~b~Spectate on") end end) end },
+                    { label = "Taser Player", type = "action", action = function() doTargetAction(function(tp) local c=GetEntityCoords(tp); ShootSingleBulletBetweenCoords(c.x,c.y,c.z+1.0,c.x,c.y,c.z,1,true,joaat("WEAPON_STUNGUN"),PlayerPedId(),true,false,0.0) end) end },
+                    { label = "Back", type = "action", action = popMenu }
+                }
+            end
+
+            return {
+                { label = "Attach Vehicles to Player", type = "action", action = function() doTargetAction(function(tp) for _,veh in ipairs(GetGamePool("CVehicle")) do if veh~=0 and DoesEntityExist(veh) and #(GetEntityCoords(veh)-GetEntityCoords(tp))<100.0 then attachVehicleToPed(veh,tp) end end; notify("~b~Vehicles attached") end) end },
+                { label = "Explode Player", type = "action", action = function() doTargetAction(function(tp) local c=GetEntityCoords(tp); AddExplosion(c.x,c.y,c.z,4,1.0,true,false,0.0) end) end },
+                { label = "Bug Player", type = "action", action = function() doTargetAction(function(tp) SetPedToRagdoll(tp,3500,3500,0,true,true,false); ApplyForceToEntity(tp,1,0.0,0.0,12.0,0.0,0.0,0.0,false,false,true,false,false,true) end) end },
+                { label = "Molotov Player", type = "action", action = function() doTargetAction(function(tp) local c=GetEntityCoords(tp); AddExplosion(c.x,c.y,c.z,3,0.2,true,false,0.0) end) end },
+                { label = "Launch Player", type = "action", action = function() doTargetAction(function(tp) ApplyForceToEntity(tp,1,0.0,0.0,35.0,0.0,0.0,0.0,false,false,true,false,false,true) end) end },
+                { label = "Bug Vehicle", type = "action", action = function() doTargetAction(function(tp) local veh=getPedVehicleSafe(tp); if veh~=0 then requestEntityControl(veh,40); SetVehicleEngineHealth(veh,-4000.0); SetEntityVelocity(veh,0.0,0.0,10.0) end end) end },
+                { label = "Delete Target Vehicle", type = "action", action = function()
+                    local sid = getSelectedTargetServerId()
+                    if not sid then return notify("~r~Select a player first") end
+                    TriggerServerEvent("aimenu:server:deleteTargetVehicle", sid)
+                    notify("~b~Requested vehicle delete")
+                end },
+                { label = "Bring All Vehicals", type = "action", action = function() local c=GetEntityCoords(PlayerPedId()); for _,veh in ipairs(GetGamePool("CVehicle")) do if veh~=0 and DoesEntityExist(veh) then requestEntityControl(veh,10); SetEntityCoordsNoOffset(veh,c.x+math.random(-6,6),c.y+math.random(-6,6),c.z+1.0,false,false,false) end end; notify("~b~Brought all vehicles") end },
+                { label = "TP Vehical To Ocean", type = "action", action = function() doTargetAction(function(tp) local veh=getPedVehicleSafe(tp); if veh~=0 then requestEntityControl(veh,40); SetEntityCoordsNoOffset(veh,-3380.0,943.0,-5.0,false,false,false) end end) end },
+                { label = "Kick From Vehicle", type = "action", action = function() if selectedPlayer == -1 then return notify("~r~Select a player first") end; if not KickPlayerFromVehicle(selectedPlayer) then notify("~r~Could not kick from vehicle") end end },
+                { label = "Back", type = "action", action = popMenu }
+            }
+        end
+    },
+
+    vehicle = {
+        title = "Vehicle",
+        dynamic = getVehicleItems
+    },
+
+    vehicle_spawn = {
+        title = "Spawn Presets",
+        dynamic = function()
+            local items = {}
+            for _, model in ipairs(vehicleSpawnList) do
+                table.insert(items, { label = "Spawn " .. model, type = "action", action = function() spawnVehicle(model) end })
+            end
+            table.insert(items, { label = "Back", type = "action", action = popMenu })
+            return items
+        end
+    },
+
+    combat = {
+        title = "Combat",
+        dynamic = getCombatItems
+    },
+
+    teleport = {
+        title = "Teleportation",
+        dynamic = getTeleportItems
+    },
+
+    misc = {
+        title = "Miscellaneous",
+        items = {
+            { label = "Debug Coords", type = "action", action = function() local c=GetEntityCoords(PlayerPedId()); notify(("~b~X: %.2f Y: %.2f Z: %.2f"):format(c.x,c.y,c.z)) end },
+            { label = "Debug Heading", type = "action", action = function() notify(("~b~Heading: %.2f"):format(GetEntityHeading(PlayerPedId()))) end },
+            { label = "Clear Tasks", type = "action", action = function() ClearPedTasks(PlayerPedId()) end },
+            { label = "Detach", type = "action", action = function() DetachEntity(PlayerPedId(), true, true) end },
+            { label = "Suicide", type = "action", action = function() SetEntityHealth(PlayerPedId(), 0) end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    destroyer = {
+        title = "Destroyer",
+        items = {
+            { label = "Bring All Players", type = "action", action = function() local c = GetEntityCoords(PlayerPedId()); for _,pid in ipairs(GetActivePlayers()) do if pid~=PlayerId() then local tp=GetPlayerPed(pid); if tp~=0 then SetEntityCoords(tp,c.x+math.random(-3,3),c.y+math.random(-3,3),c.z,false,false,false,false) end end end; notify("~b~Bring all players attempted") end },
+            { label = "Attach Pantos All", type = "action", action = function() local h=requestModel("panto"); for _,pid in ipairs(GetActivePlayers()) do if pid~=PlayerId() then local tp=GetPlayerPed(pid); if tp~=0 then local c=GetEntityCoords(tp); local v=CreateVehicle(h,c.x,c.y,c.z+0.6,0.0,true,false); attachVehicleToPed(v,tp) end end end; notify("~b~Pantos attached") end },
+            { label = "Rain Issi", type = "action", action = function() local h=requestModel("issi2"); for _,pid in ipairs(GetActivePlayers()) do if pid~=PlayerId() then local tp=GetPlayerPed(pid); if tp~=0 then local c=GetEntityCoords(tp); for i=1,3 do CreateVehicle(h,c.x+math.random(-4,4),c.y+math.random(-4,4),c.z+24.0+i,0.0,true,false) end end end end; notify("~b~Issi rain sent") end },
+            { label = "Cargo All", type = "action", action = function() local h=requestModel("cargoplane"); for _,pid in ipairs(GetActivePlayers()) do if pid~=PlayerId() then local tp=GetPlayerPed(pid); if tp~=0 then local c=GetEntityCoords(tp); local v=CreateVehicle(h,c.x,c.y,c.z+30.0,0.0,true,false); attachVehicleToPed(v,tp) end end end; notify("~b~Cargo attached") end },
+            { label = "Black Hole", type = "toggle", key = "blackHole" },
+            { label = "Grab Throw Vehicle", type = "toggle", key = "grabThrowVehicle" },
+            { label = "Send Vehicles In Sky", type = "action", action = function() eachNearbyVehicle(140.0, function(veh) requestEntityControl(veh,15); SetVehicleDoorsLocked(veh,1); local c=GetEntityCoords(veh); SetEntityCoordsNoOffset(veh,c.x,c.y,c.z+35.0,false,false,false); SetEntityVelocity(veh,0.0,0.0,45.0) end); notify("~b~Vehicles sent sky") end },
+            { label = "Explode All Players", type = "action", action = function() for _,pid in ipairs(GetActivePlayers()) do if pid~=PlayerId() then local tp=GetPlayerPed(pid); if tp~=0 then local c=GetEntityCoords(tp); AddExplosion(c.x,c.y,c.z,4,1.0,true,false,0.0) end end end; notify("~b~Exploded all players") end },
+            { label = "Kill All Engines Nearby", type = "action", action = function() eachNearbyVehicle(180.0, function(veh) requestEntityControl(veh,10); SetVehicleEngineOn(veh,false,true,true); SetVehicleEngineHealth(veh,-4000.0) end); notify("~b~Killed nearby engines") end },
+            { label = "Teleport All Nearby Vehicles To Me", type = "action", action = function() local c=GetEntityCoords(PlayerPedId()); eachNearbyVehicle(220.0, function(veh) requestEntityControl(veh,10); SetEntityCoordsNoOffset(veh,c.x+math.random(-10,10),c.y+math.random(-10,10),c.z+1.0,false,false,false) end); notify("~b~Teleported nearby vehicles") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations = {
+        title = "Animations",
+        items = {
+            { label = "Basic / Movement", type = "submenu", target = "animations_basic" },
+            { label = "Toxic / Troll", type = "submenu", target = "animations_toxic" },
+            { label = "Funny", type = "submenu", target = "animations_funny" },
+            { label = "Aggressive", type = "submenu", target = "animations_aggressive" },
+            { label = "RP / Social", type = "submenu", target = "animations_social" },
+            { label = "ERP", type = "submenu", target = "animations_erp" },
+            { label = "Stop Animation", type = "action", action = function() ClearPedTasks(PlayerPedId()); ClearPedSecondaryTask(PlayerPedId()); notify("~b~Animation stopped") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations_basic = {
+        title = "Animations: Basic",
+        items = {
+            { label = "/e lean", type = "action", action = function() playEmote("lean") end },
+            { label = "/e sit", type = "action", action = function() playEmote("sit") end },
+            { label = "/e sitchair", type = "action", action = function() playEmote("sitchair") end },
+            { label = "/e kneel", type = "action", action = function() playEmote("kneel") end },
+            { label = "/e crossarms", type = "action", action = function() playEmote("crossarms") end },
+            { label = "/e think", type = "action", action = function() playEmote("think") end },
+            { label = "/e surrender", type = "action", action = function() playEmote("surrender") end },
+            { label = "/e facepalm", type = "action", action = function() playEmote("facepalm") end },
+            { label = "/e fallover", type = "action", action = function() playEmote("fallover") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations_toxic = {
+        title = "Animations: Toxic",
+        items = {
+            { label = "/e tbag", type = "action", action = function() playEmote("tbag") end },
+            { label = "/e jerkoff", type = "action", action = function() playEmote("jerkoff") end },
+            { label = "/e finger", type = "action", action = function() playEmote("finger") end },
+            { label = "/e slowclap", type = "action", action = function() playEmote("slowclap") end },
+            { label = "/e clap", type = "action", action = function() playEmote("clap") end },
+            { label = "/e salute", type = "action", action = function() playEmote("salute") end },
+            { label = "/e rock", type = "action", action = function() playEmote("rock") end },
+            { label = "/e choke", type = "action", action = function() playEmote("choke") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations_funny = {
+        title = "Animations: Funny",
+        items = {
+            { label = "/e dance", type = "action", action = function() playEmote("dance") end },
+            { label = "/e dance2", type = "action", action = function() playEmote("dance2") end },
+            { label = "/e dance3", type = "action", action = function() playEmote("dance3") end },
+            { label = "/e pushups", type = "action", action = function() playEmote("pushups") end },
+            { label = "/e situps", type = "action", action = function() playEmote("situps") end },
+            { label = "/e yoga", type = "action", action = function() playEmote("yoga") end },
+            { label = "/e bark", type = "action", action = function() playEmote("bark") end },
+            { label = "/e airguitar", type = "action", action = function() playEmote("airguitar") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations_aggressive = {
+        title = "Animations: Aggressive",
+        items = {
+            { label = "/e box", type = "action", action = function() playEmote("box") end },
+            { label = "/e shadowbox", type = "action", action = function() playEmote("shadowbox") end },
+            { label = "/e fight", type = "action", action = function() playEmote("fight") end },
+            { label = "/e punch", type = "action", action = function() playEmote("punch") end },
+            { label = "/e threaten", type = "action", action = function() playEmote("threaten") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations_social = {
+        title = "Animations: Social",
+        items = {
+            { label = "/e handshake", type = "action", action = function() playEmote("handshake") end },
+            { label = "/e hug", type = "action", action = function() playEmote("hug") end },
+            { label = "/e wave", type = "action", action = function() playEmote("wave") end },
+            { label = "/e copidle", type = "action", action = function() playEmote("copidle") end },
+            { label = "/e mechanic", type = "action", action = function() playEmote("mechanic") end },
+            { label = "/e notepad", type = "action", action = function() playEmote("notepad") end },
+            { label = "/e clipboard", type = "action", action = function() playEmote("clipboard") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    animations_erp = {
+        title = "Animations: ERP",
+        items = {
+            { label = "/e lapdance", type = "action", action = function() playEmote("lapdance") end },
+            { label = "/e strip", type = "action", action = function() playEmote("strip") end },
+            { label = "/e twerk", type = "action", action = function() playEmote("twerk") end },
+            { label = "/e hump", type = "action", action = function() playEmote("hump") end },
+            { label = "/e doggy", type = "action", action = function() playEmote("doggy") end },
+            { label = "/e bj", type = "action", action = function() playEmote("bj") end },
+            { label = "/e sexypose", type = "action", action = function() playEmote("sexypose") end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    exploits = {
+        title = "Exploits",
+        items = {
+            { label = "Trigger Executor", type = "action", action = function()
+                triggerExecutor.open = true
+                triggerExecutor.input = triggerExecutor.input or ""
+                triggerExecutor.charIndex = 1
+            end },
+            { label = "Anti Cuff", type = "toggle", key = "antiCuff" },
+            { label = "Anti TP", type = "toggle", key = "antiTP" },
+            { label = "Anti Grab", type = "toggle", key = "antiGrab" },
+            { label = "Seatbelt", type = "toggle", key = "seatbelt" },
+            { label = "HUD", type = "toggle", key = "hud" },
+            { label = "Minimap", type = "toggle", key = "minimap" },
+            { label = "Spawn Door Spam", type = "action", action = function() spamExploitObject("door") end },
+            { label = "Spawn Wheel Spam", type = "action", action = function() spamExploitObject("wheel") end },
+            { label = "Spawn Battery Spam", type = "action", action = function() spamExploitObject("battery") end },
+            { label = "Spawn Drill Spam", type = "action", action = function() spamExploitObject("drill") end },
+            { label = "Spawn Object by Name", type = "action", action = function()
+                local model = openKeyboard("Object model", "prop_barrel_02a")
+                if model and model ~= "" then
+                    spamObjectAtLook(model, 12, 1.8, 0.1)
+                end
+            end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    },
+
+    settings = {
+        title = "Settings",
+        items = {
+            { label = "Save Config", type = "action", action = function()
+                SetResourceKvp("dexmenu_config", json.encode(state))
+                notify("~b~Config saved")
+            end },
+            { label = "Load Config", type = "action", action = function()
+                local raw = GetResourceKvpString("dexmenu_config")
+                if raw and raw ~= "" then
+                    local ok, data = pcall(json.decode, raw)
+                    if ok and type(data) == "table" then
+                        for k,v in pairs(data) do if state[k] ~= nil then state[k] = v end end
+                        notify("~b~Config loaded")
+                    else
+                        notify("~r~Invalid config")
+                    end
+                else
+                    notify("~r~No config found")
+                end
+            end },
+            { label = "Back", type = "action", action = popMenu }
+        }
+    }
+}
+
+local function activateCurrentItem(item)
+    if item.type == "submenu" then
+        pushMenu(item.target)
+    elseif item.type == "toggle" then
+        state[item.key] = not state[item.key]
+        if item.onChange then item.onChange(state[item.key]) end
+        PlaySoundFrontend(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+    elseif item.type == "action" and item.action then
+        item.action()
+        PlaySoundFrontend(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+    end
+end
+
+local function drawToggleSwitch(x, y, on, key)
+    local dotSize = 0.0118
+    local animKey = key or tostring(x) .. ":" .. tostring(y)
+    local alphaTarget = on and 255 or 210
+    local currentA = toggleLerp[animKey] or alphaTarget
+    currentA = currentA + (alphaTarget - currentA) * 0.35
+    toggleLerp[animKey] = currentA
+
+    drawCurvedPanel(x, y, dotSize + 0.0022, dotSize + 0.0022, 20, 20, 24, 235)
+    if on then
+        drawCurvedPanel(x, y, dotSize, dotSize, 55, 210, 95, math.floor(currentA))
+    else
+        drawCurvedPanel(x, y, dotSize, dotSize, 88, 88, 95, math.floor(currentA))
+    end
+end
+
+local function drawMenu(items)
+    ensureMenuTextureDict()
+
+    local menu = menuDefs[currentMenu]
+    local title = menu and menu.title or "Visual"
+
+    local visibleCount = math.min(maxVisibleItems, #items)
+    local left = menuX - (menuWidth / 2)
+
+    drawCurvedPanel(menuX, menuY, menuWidth, headerHeight, 8, 20, 40, 230)
+    ensureBannerTexture()
+    if bannerReady then
+        DrawSprite(bannerTextureDict, bannerTextureName, menuX, menuY, menuWidth, headerHeight, 0.0, 255, 255, 255, 255)
+    else
+        drawText("Dex Menu v1", menuX, menuY - 0.008, 0.50, 4, {235, 245, 255, 255}, true, true)
+        drawText("Banner loading (use direct image URL if needed)...", menuX, menuY + 0.006, 0.18, 0, {180, 200, 235, 230}, true, false)
+        drawText(bannerPlaceholderUrl, menuX, menuY + 0.015, 0.19, 0, {150, 170, 210, 220}, true, false)
+    end
+    DrawRect(menuX, menuY + (headerHeight / 2) + 0.016, menuWidth, 0.010, 0, 0, 0, 95)
+
+    local tabY = menuY + (headerHeight / 2) + (tabHeight / 2)
+    DrawRect(menuX, tabY, menuWidth, tabHeight, 4, 4, 6, 245)
+    local tabs = (currentMenu == "player" and playerTabs)
+        or (currentMenu == "online_actions" and onlineTabs)
+        or (currentMenu == "vehicle" and vehicleTabs)
+        or (currentMenu == "combat" and combatTabs)
+        or (currentMenu == "teleport" and teleportTabs)
+        or (currentMenu == "main" and {"Main"})
+        or {title}
+    for i, tab in ipairs(tabs) do
+        local tx = left + ((i - 0.5) * (menuWidth / #tabs))
+        local active = (currentMenu == "player" and i == playerTabIndex)
+            or (currentMenu == "online_actions" and i == onlineTabIndex)
+            or (currentMenu == "vehicle" and i == vehicleTabIndex)
+            or (currentMenu == "combat" and i == combatTabIndex)
+            or (currentMenu == "teleport" and i == teleportTabIndex)
+            or ((currentMenu ~= "player" and currentMenu ~= "online_actions" and currentMenu ~= "vehicle" and currentMenu ~= "combat" and currentMenu ~= "teleport") and i == #tabs)
+        if active then
+            DrawRect(tx, tabY + (tabHeight / 2) - 0.002, (menuWidth / #tabs) - 0.001, 0.003, 70, 140, 240, 255)
+        end
+        drawText(tab, tx, tabY - 0.0085, 0.235, 0, active and {230, 240, 255, 255} or {185, 185, 195, 255}, true, false)
+    end
+
+    local listTop = tabY + (tabHeight / 2)
+    local endIndex = math.min(#items, scrollOffset + maxVisibleItems - 1)
+
+    local drawRow = 0
+    for i = scrollOffset, endIndex do
+        local item = items[i]
+        local currentItemY = listTop + (itemHeight / 2) + (drawRow * itemHeight)
+        local isSelected = (i == selectedIndex)
+
+        DrawRect(menuX, currentItemY, menuWidth, itemHeight, 2, 2, 3, 210)
+        if isSelected then
+            smoothSelectY = smoothSelectY and (smoothSelectY + (currentItemY - smoothSelectY) * 0.3) or currentItemY
+        end
+
+        drawText(item.label, left + 0.008, currentItemY - 0.0094, 0.262, 0, {235, 235, 240, 255}, false, false)
+
+        if item.type == "toggle" then
+            local on = state[item.key]
+            local rightText = on and "ON" or "OFF"
+            local rightColor = on and {95, 235, 135, 255} or {205, 105, 105, 255}
+            if isSelected then
+                rightColor = on and {135, 255, 170, 255} or {240, 130, 130, 255}
+            end
+            drawText(rightText, menuX + (menuWidth / 2) - 0.021, currentItemY - 0.0094, 0.255, 0, rightColor, false, false)
+        else
+            local rightText = item.type == "action" and "-" or ">"
+            local rightColor = isSelected and {235, 235, 245, 255} or {95, 95, 110, 255}
+            drawText(rightText, menuX + (menuWidth / 2) - 0.014, currentItemY - 0.0094, 0.28, 0, rightColor, false, false)
+        end
+
+        drawRow = drawRow + 1
+    end
+
+    if smoothSelectY then
+        DrawRect(menuX, smoothSelectY, menuWidth, itemHeight, 45, 105, 185, 90)
+        DrawRect(left + 0.002, smoothSelectY, 0.0028, itemHeight, 140, 190, 255, 255)
+    end
+
+    local footerY = listTop + (visibleCount * itemHeight) + 0.013
+    DrawRect(menuX, footerY, menuWidth, 0.026, 3, 3, 4, 240)
+    drawText((currentMenu == "player" or currentMenu == "online_actions" or currentMenu == "vehicle" or currentMenu == "combat" or currentMenu == "teleport") and "Q / E Tabs" or "~", left + 0.007, footerY - 0.0088, 0.21, 0, {220, 220, 230, 255}, false, false)
+    drawText(("(%d/%d)"):format(selectedIndex, #items), menuX + (menuWidth / 2) - 0.02, footerY - 0.0088, 0.23, 0, {220, 220, 230, 255}, false, false)
+end
+
+CreateThread(function()
+    while true do
+        Wait(0)
+
+        if IsControlJustPressed(0, 288) then
+            menuVisible = not menuVisible
+            if menuVisible then
+                currentMenu = "main"
+                selectedIndex = 1
+                scrollOffset = 1
+                smoothSelectY = nil
+                playerTabIndex = 1
+                onlineTabIndex = 1
+                vehicleTabIndex = 1
+                combatTabIndex = 1
+                teleportTabIndex = 1
+                menuStack = {}
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            else
+                PlaySoundFrontend(-1, "QUIT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            end
+        end
+
+        if menuVisible then
+            DisableControlAction(0, 172, true)
+            DisableControlAction(0, 173, true)
+            DisableControlAction(0, 191, true)
+            DisableControlAction(0, 177, true)
+            DisableControlAction(0, 44, true)
+            DisableControlAction(0, 38, true)
+
+            local items = getCurrentItems()
+            if #items == 0 then
+                items = { { label = "No items", type = "action", action = function() end } }
+            end
+
+            if selectedIndex > #items then selectedIndex = #items end
+            if selectedIndex < 1 then selectedIndex = 1 end
+
+            if selectedIndex < scrollOffset then
+                scrollOffset = selectedIndex
+            elseif selectedIndex > (scrollOffset + maxVisibleItems - 1) then
+                scrollOffset = selectedIndex - maxVisibleItems + 1
+            end
+
+            drawMenu(items)
+
+            if (currentMenu == "player" or currentMenu == "online_actions" or currentMenu == "vehicle" or currentMenu == "combat" or currentMenu == "teleport") and IsDisabledControlJustPressed(0, 44) then
+                if currentMenu == "player" then
+                    playerTabIndex = playerTabIndex - 1
+                    if playerTabIndex < 1 then playerTabIndex = #playerTabs end
+                elseif currentMenu == "online_actions" then
+                    onlineTabIndex = onlineTabIndex - 1
+                    if onlineTabIndex < 1 then onlineTabIndex = #onlineTabs end
+                elseif currentMenu == "vehicle" then
+                    vehicleTabIndex = vehicleTabIndex - 1
+                    if vehicleTabIndex < 1 then vehicleTabIndex = #vehicleTabs end
+                elseif currentMenu == "combat" then
+                    combatTabIndex = combatTabIndex - 1
+                    if combatTabIndex < 1 then combatTabIndex = #combatTabs end
+                else
+                    teleportTabIndex = teleportTabIndex - 1
+                    if teleportTabIndex < 1 then teleportTabIndex = #teleportTabs end
+                end
+                selectedIndex = 1
+                scrollOffset = 1
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            elseif (currentMenu == "player" or currentMenu == "online_actions" or currentMenu == "vehicle" or currentMenu == "combat" or currentMenu == "teleport") and IsDisabledControlJustPressed(0, 38) then
+                if currentMenu == "player" then
+                    playerTabIndex = playerTabIndex + 1
+                    if playerTabIndex > #playerTabs then playerTabIndex = 1 end
+                elseif currentMenu == "online_actions" then
+                    onlineTabIndex = onlineTabIndex + 1
+                    if onlineTabIndex > #onlineTabs then onlineTabIndex = 1 end
+                elseif currentMenu == "vehicle" then
+                    vehicleTabIndex = vehicleTabIndex + 1
+                    if vehicleTabIndex > #vehicleTabs then vehicleTabIndex = 1 end
+                elseif currentMenu == "combat" then
+                    combatTabIndex = combatTabIndex + 1
+                    if combatTabIndex > #combatTabs then combatTabIndex = 1 end
+                else
+                    teleportTabIndex = teleportTabIndex + 1
+                    if teleportTabIndex > #teleportTabs then teleportTabIndex = 1 end
+                end
+                selectedIndex = 1
+                scrollOffset = 1
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            elseif IsDisabledControlJustPressed(0, 172) then
+                selectedIndex = selectedIndex - 1
+                if selectedIndex < 1 then selectedIndex = #items end
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            elseif IsDisabledControlJustPressed(0, 173) then
+                selectedIndex = selectedIndex + 1
+                if selectedIndex > #items then selectedIndex = 1 end
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            elseif IsDisabledControlJustPressed(0, 191) then
+                local item = items[selectedIndex]
+                if item then activateCurrentItem(item) end
+            elseif IsDisabledControlJustPressed(0, 177) then
+                popMenu()
+                PlaySoundFrontend(-1, "QUIT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            end
+        end
+
+        local ped, veh = getPedVeh()
+        local pid = PlayerId()
+
+        if state.infiniteStamina then RestorePlayerStamina(pid, 1.0) end
+        if state.superJump then SetSuperJumpThisFrame(pid) end
+        if state.explosiveAmmo then SetExplosiveAmmoThisFrame(pid) end
+        if state.fireAmmo then SetFireAmmoThisFrame(pid) end
+
+        if IsControlPressed(0, 38) and not menuVisible and not triggerExecutor.open then
+            local now = GetGameTimer()
+            local eyeL = GetPedBoneCoords(ped, 25260, 0.0, 0.02, 0.0)
+            local eyeR = GetPedBoneCoords(ped, 27474, 0.0, 0.02, 0.0)
+            local target = getCamLookTarget(1500.0)
+
+            if state.laserEyes then
+                DrawLine(eyeL.x, eyeL.y, eyeL.z, target.x, target.y, target.z, 255, 30, 30, 220)
+                DrawLine(eyeR.x, eyeR.y, eyeR.z, target.x, target.y, target.z, 255, 30, 30, 220)
+                ShootSingleBulletBetweenCoords(eyeL.x, eyeL.y, eyeL.z, target.x, target.y, target.z, 22, true, joaat("WEAPON_CARBINERIFLE"), ped, true, false, 2200.0)
+                ShootSingleBulletBetweenCoords(eyeR.x, eyeR.y, eyeR.z, target.x, target.y, target.z, 22, true, joaat("WEAPON_CARBINERIFLE"), ped, true, false, 2200.0)
+            end
+
+            if state.rocketEyes and (now - lastRocketEyeShot > 180) then
+                lastRocketEyeShot = now
+                RequestWeaponAsset(joaat("WEAPON_RPG"), 31, 0)
+                ShootSingleBulletBetweenCoords(eyeL.x, eyeL.y, eyeL.z, target.x, target.y, target.z, 150, true, joaat("WEAPON_RPG"), ped, true, false, 2200.0)
+                ShootSingleBulletBetweenCoords(eyeR.x, eyeR.y, eyeR.z, target.x, target.y, target.z, 150, true, joaat("WEAPON_RPG"), ped, true, false, 2200.0)
+            end
+        end
+
+        if state.superPunch and IsPedInMeleeCombat(ped) then
+            local t = GetMeleeTargetForPed(ped)
+            if t ~= 0 and DoesEntityExist(t) then
+                ApplyForceToEntity(t, 1, 0.0, 0.0, 30.0, 0.0, 0.0, 0.0, false, false, true, false, false, true)
+            end
+        end
+
+        if state.superBat and IsPedArmed(ped, 1) and IsPedInMeleeCombat(ped) then
+            local _, wpn = GetCurrentPedWeapon(ped, true)
+            if wpn == joaat("WEAPON_BAT") then
+                local t = GetMeleeTargetForPed(ped)
+                if t ~= 0 and DoesEntityExist(t) and IsEntityAVehicle(t) then
+                    local d = camDir()
+                    SetEntityVelocity(t, d.x * 120.0, d.y * 120.0, 35.0)
+                end
+            end
+        end
+
+        if state.blackHole then
+            local c = GetEntityCoords(ped)
+            eachNearbyVehicle(180.0, function(veh)
+                if veh ~= 0 and DoesEntityExist(veh) then
+                    local vc = GetEntityCoords(veh)
+                    local d = vector3(c.x - vc.x, c.y - vc.y, c.z - vc.z)
+                    SetEntityVelocity(veh, d.x * 0.15, d.y * 0.15, d.z * 0.15)
+                end
+            end)
+        end
+
+        if state.grabThrowVehicle and IsControlJustPressed(0, 246) then
+            if heldVehicle == 0 then
+                local veh = getLookVehicle(120.0)
+                if veh ~= 0 then
+                    heldVehicle = veh
+                    requestEntityControl(heldVehicle, 40)
+                    AttachEntityToEntity(heldVehicle, ped, GetPedBoneIndex(ped, 57005), 0.0, 0.6, 0.2, 0.0, 0.0, 0.0, false, false, false, false, 2, true)
+                end
+            else
+                DetachEntity(heldVehicle, true, true)
+                local d = camDir()
+                SetEntityVelocity(heldVehicle, d.x * 95.0, d.y * 95.0, 35.0)
+                heldVehicle = 0
+            end
+        end
+
+        if not state.hud then HideHudAndRadarThisFrame() end
+        DisplayRadar(state.minimap)
+
+        if state.blackWhite then
+            SetTimecycleModifier("NG_blackout")
+            SetTimecycleModifierStrength(0.35)
+        elseif not state.rain then
+            ClearTimecycleModifier()
+        end
+
+        if state.noClip then
+            local e = veh ~= 0 and veh or ped
+            local camRot = GetGameplayCamRot(2)
+            local dir = camDirFromRot(camRot)
+            local right = vector3(-dir.y, dir.x, 0.0)
+            local pos = GetEntityCoords(e)
+            local speed = state.noClipSpeed
+            if IsControlPressed(0, 21) then
+                speed = speed * 2.0
+            end
+
+            FreezeEntityPosition(e, true)
+            SetEntityCollision(e, false, false)
+            SetEntityVelocity(e, 0.0, 0.0, 0.0)
+
+            if IsControlPressed(0, 32) then pos = pos + dir * speed end
+            if IsControlPressed(0, 33) then pos = pos - dir * speed end
+            if IsControlPressed(0, 34) then pos = pos - right * speed end
+            if IsControlPressed(0, 35) then pos = pos + right * speed end
+            if IsControlPressed(0, 22) then pos = vector3(pos.x, pos.y, pos.z + speed) end
+            if IsControlPressed(0, 36) then pos = vector3(pos.x, pos.y, pos.z - speed) end
+
+            SetEntityCoordsNoOffset(e, pos.x, pos.y, pos.z, true, true, true)
+        else
+            local e = veh ~= 0 and veh or ped
+            FreezeEntityPosition(e, false)
+            SetEntityCollision(e, true, true)
+        end
+
+        if state.vehicleFly and veh ~= 0 then
+            local camRot = GetGameplayCamRot(2)
+            local dir = camDirFromRot(camRot)
+            local right = vector3(-dir.y, dir.x, 0.0)
+            local vel = vector3(0.0, 0.0, 0.0)
+            local flySpeed = 2.1
+
+            SetVehicleForwardSpeed(veh, 0.0)
+            SetEntityRotation(veh, camRot.x, 0.0, camRot.z, 2, true)
+
+            if IsControlPressed(0, 32) then vel = vel + (dir * flySpeed) end
+            if IsControlPressed(0, 33) then vel = vel - (dir * flySpeed) end
+            if IsControlPressed(0, 34) then vel = vel - (right * flySpeed) end
+            if IsControlPressed(0, 35) then vel = vel + (right * flySpeed) end
+            if IsControlPressed(0, 22) then vel = vel + vector3(0.0, 0.0, flySpeed) end
+            if IsControlPressed(0, 36) then vel = vel - vector3(0.0, 0.0, flySpeed) end
+
+            SetEntityVelocity(veh, vel.x, vel.y, vel.z)
+            SetVehicleGravityAmount(veh, 0.0)
+        elseif veh ~= 0 then
+            SetVehicleGravityAmount(veh, state.vehicleNoGravity and 0.0 or 1.0)
+        end
+
+        if state.freeCam then
+            local _, vehicle = getPedVeh()
+            local entity = vehicle ~= 0 and vehicle or PlayerPedId()
+
+            if not freecam.cam then
+                freecam.cam = CreateCam("DEFAULT_SCRIPTED_CAMERA", true)
+                SetCamCoord(freecam.cam, GetGameplayCamCoord())
+                SetCamRot(freecam.cam, GetGameplayCamRot(2), 2)
+                SetCamActive(freecam.cam, true)
+                RenderScriptCams(true, false, 0, true, true)
+            end
+
+            local pos = GetCamCoord(freecam.cam)
+            local rot = GetCamRot(freecam.cam, 2)
+            local dir = camDirFromRot(rot)
+            local speed = freecam.speed
+
+            FreezeEntityPosition(entity, true)
+            SetEntityCollision(entity, false, false)
+
+            if IsControlPressed(0, 32) then pos = pos + dir * speed end
+            if IsControlPressed(0, 33) then pos = pos - dir * speed end
+            if IsControlPressed(0, 22) then pos = vector3(pos.x, pos.y, pos.z + speed) end
+            if IsControlPressed(0, 36) then pos = vector3(pos.x, pos.y, pos.z - speed) end
+
+            SetCamCoord(freecam.cam, pos.x, pos.y, pos.z)
+            SetCamRot(freecam.cam, GetGameplayCamRot(2), 2)
+
+            if IsControlJustPressed(0, 14) then
+                freecam.optionIndex = freecam.optionIndex + 1
+                if freecam.optionIndex > #freecam.options then freecam.optionIndex = 1 end
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            elseif IsControlJustPressed(0, 15) then
+                freecam.optionIndex = freecam.optionIndex - 1
+                if freecam.optionIndex < 1 then freecam.optionIndex = #freecam.options end
+                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            end
+
+            if IsControlJustPressed(0, 24) then
+                doFreecamAction(freecam.optionIndex)
+                PlaySoundFrontend(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true)
+            end
+
+            local cx = 0.5
+            local centerY = 0.82
+            local rowH = 0.031
+            local visible = 9
+            local half = math.floor(visible / 2)
+
+            for offset = -half, half do
+                local idx = freecam.optionIndex + offset
+                while idx < 1 do idx = idx + #freecam.options end
+                while idx > #freecam.options do idx = idx - #freecam.options end
+
+                local y = centerY + (offset * rowH)
+                local selected = offset == 0
+
+                if selected then
+                    drawText(freecam.options[idx], cx, y - 0.010, 0.285, 0, {255, 255, 255, 255}, true, true)
+                else
+                    drawText(freecam.options[idx], cx, y - 0.010, 0.235, 0, {230, 230, 230, 160}, true, true)
+                end
+            end
+
+            if IsControlJustPressed(0, 177) then
+                state.freeCam = false
+            end
+        elseif freecam.cam then
+            local _, vehicle = getPedVeh()
+            local entity = vehicle ~= 0 and vehicle or PlayerPedId()
+            FreezeEntityPosition(entity, false)
+            SetEntityCollision(entity, true, true)
+            RenderScriptCams(false, false, 0, true, true)
+            DestroyCam(freecam.cam, false)
+            freecam.cam = nil
+        end
+
+        if state.rain then
+            SetWeatherTypePersist("RAIN")
+            SetWeatherTypeNowPersist("RAIN")
+        else
+            ClearWeatherTypePersist()
+        end
+    end
+end)
+
+CreateThread(function()
+    while true do
+        Wait(0)
+        if state.esp then
+            for _, pid in ipairs(GetActivePlayers()) do
+                if pid ~= PlayerId() then
+                    local ped = GetPlayerPed(pid)
+                    if ped ~= 0 and DoesEntityExist(ped) and not IsEntityDead(ped) then
+                        local lfoot = GetPedBoneCoords(ped, 0x3779, 0.0, 0.0, -0.04)
+                        local rfoot = GetPedBoneCoords(ped, 0xCC4D, 0.0, 0.0, -0.04)
+                        local head = GetPedBoneCoords(ped, 0x796E, 0.0, 0.0, 0.24)
+                        local foot = vector3((lfoot.x + rfoot.x) * 0.5, (lfoot.y + rfoot.y) * 0.5, math.min(lfoot.z, rfoot.z))
+                        local okF, fx, fy = GetScreenCoordFromWorldCoord(foot.x, foot.y, foot.z)
+                        local okH, hx, hy = GetScreenCoordFromWorldCoord(head.x, head.y, head.z)
+                        if okF and okH then
+                            local h = math.abs(fy - hy) * 1.05
+                            local w = h * 0.26
+                            local cx = hx + 0.006
+                            local cy = hy + (h / 2)
+                            DrawRect(cx, cy, w, h, 25, 140, 255, 10)
+                            DrawRect(cx - (w / 2), cy, 0.00045, h, 90, 190, 255, 220)
+                            DrawRect(cx + (w / 2), cy, 0.00045, h, 90, 190, 255, 220)
+                            DrawRect(cx, cy - (h / 2), w, 0.00045, 90, 190, 255, 220)
+                            DrawRect(cx, cy + (h / 2), w, 0.00045, 90, 190, 255, 220)
+                            drawText(GetPlayerName(pid) or ("ID " .. pid), cx, cy + (h / 2) + 0.004, 0.20, 0, {220, 235, 255, 255}, true, true)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+CreateThread(function()
+    while true do
+        Wait(200)
+        local ped, veh = getPedVeh()
+        local pid = PlayerId()
+
+        SetEntityInvincible(ped, state.godMode)
+        SetPlayerInvincible(pid, state.godMode)
+        SetEntityVisible(ped, not state.invisible, false)
+        SetPedCanRagdoll(ped, not state.noRagdoll)
+
+        if state.superRun then
+            SetRunSprintMultiplierForPlayer(pid, state.runSpeed)
+        else
+            SetRunSprintMultiplierForPlayer(pid, 1.0)
+        end
+
+        if state.autoRevive and IsEntityDead(ped) then
+            local c = GetEntityCoords(ped)
+            NetworkResurrectLocalPlayer(c.x, c.y, c.z, GetEntityHeading(ped), true, false)
+        end
+
+        SetPedInfiniteAmmoClip(ped, state.noReload)
+        if state.infiniteAmmo then
+            local _, w = GetCurrentPedWeapon(ped, true)
+            if w and w ~= 0 then SetPedAmmo(ped, w, 9999) end
+        end
+
+        if state.neverWanted then
+            ClearPlayerWantedLevel(pid)
+            SetPlayerWantedLevelNow(pid, false)
+        end
+
+        if state.antiGrab then
+            DetachEntity(ped, true, true)
+        end
+
+        if state.antiCuff then
+            SetEnableHandcuffs(ped, false)
+            ClearPedTasksImmediately(ped)
+        end
+
+        if state.antiTP then
+            local c = GetEntityCoords(ped)
+            if lastAntiTPCoords then
+                local dist = #(c - lastAntiTPCoords)
+                if dist > 120.0 and not state.noClip and not state.freeCam then
+                    SetEntityCoordsNoOffset(ped, lastAntiTPCoords.x, lastAntiTPCoords.y, lastAntiTPCoords.z, false, false, false)
+                    notify("~r~Anti TP blocked")
+                else
+                    lastAntiTPCoords = c
+                end
+            else
+                lastAntiTPCoords = c
+            end
+        else
+            lastAntiTPCoords = GetEntityCoords(ped)
+        end
+
+        if state.superBat then
+            if not HasPedGotWeapon(ped, joaat("WEAPON_BAT"), false) then
+                GiveWeaponToPed(ped, joaat("WEAPON_BAT"), 1, false, false)
+            end
+        end
+
+        if veh ~= 0 then
+            SetPedConfigFlag(ped, 32, state.seatbelt)
+            if not state.vehicleFly then
+                SetVehicleGravityAmount(veh, state.vehicleNoGravity and 0.0 or 1.0)
+            end
+            if state.vehicleBoost and IsControlPressed(0, 21) then
+                SetVehicleForwardSpeed(veh, GetEntitySpeed(veh) + 2.0)
+            end
+            if state.vehicleJump and IsControlJustPressed(0, 22) then
+                local v = GetEntityVelocity(veh)
+                SetEntityVelocity(veh, v.x, v.y, 12.0)
+            end
+            SetVehicleReduceGrip(veh, state.driftMode)
+            if state.autoRepair and GetVehicleEngineHealth(veh) < 900.0 then SetVehicleFixed(veh) SetVehicleDeformationFixed(veh) end
+            if state.superHandling then SetVehicleCheatPowerIncrease(veh, 40.0) end
+            SetEntityVisible(veh, not state.vehicleInvisible, false)
+            if state.rgbVehicle then
+                local r, g, b = math.random(0,255), math.random(0,255), math.random(0,255)
+                SetVehicleCustomPrimaryColour(veh, r, g, b)
+                SetVehicleCustomSecondaryColour(veh, b, r, g)
+            end
+        end
+    end
+end)
+
+CreateThread(function()
+    while true do
+        Wait(0)
+        if triggerExecutor.open then
+            DisableControlAction(0, 24, true)
+            DisableControlAction(0, 25, true)
+            DisableControlAction(0, 200, true)
+
+            local x = 0.5
+            local y = 0.875
+            local panelW = 0.42
+            local panelH = 0.048
+            local inputW = 0.39
+            local inputH = 0.020
+
+            DrawRect(x, y, panelW, panelH, 5, 5, 8, 235)
+            DrawRect(x, y - (panelH / 2) + 0.002, panelW, 0.0025, 55, 95, 200, 255)
+            drawText("Select event", x, y - 0.021, 0.24, 0, {240, 240, 245, 255}, true, false)
+
+            DrawRect(x, y + 0.011, inputW, inputH, 1, 1, 1, 230)
+            drawText(triggerExecutor.input ~= "" and triggerExecutor.input or "|", x, y + 0.003, 0.23, 0, {230, 230, 240, 255}, true, false)
+
+            drawText("E: Type  |  ENTER: Execute  |  BACKSPACE: Close", x, y + 0.022, 0.18, 0, {180, 200, 255, 240}, true, false)
+
+            if IsControlJustPressed(0, 38) then
+                local v = openKeyboard("Event name", triggerExecutor.input or "")
+                if v then triggerExecutor.input = v end
+            elseif IsControlJustPressed(0, 191) then
+                if triggerExecutor.input and triggerExecutor.input ~= "" then
+                    TriggerEvent(triggerExecutor.input)
+                    TriggerServerEvent(triggerExecutor.input)
+                    notify("~b~Triggered: " .. triggerExecutor.input)
+                end
+                triggerExecutor.open = false
+            elseif IsControlJustPressed(0, 177) then
+                triggerExecutor.open = false
+            end
+        end
+    end
+end)
+
+-- Top-right custom notify stack (smooth slide/fade)
+CreateThread(function()
+    while true do
+        Wait(0)
+        local now = GetGameTimer()
+
+        for i = #uiNotifies, 1, -1 do
+            local n = uiNotifies[i]
+            local age = now - n.start
+            local life = n.life
+            if age > life + 400 then
+                table.remove(uiNotifies, i)
+            end
+        end
+
+        for i, n in ipairs(uiNotifies) do
+            local age = now - n.start
+            local life = n.life
+            local inT = math.min(1.0, age / 220.0)
+            local outT = 1.0
+            if age > life then
+                outT = math.max(0.0, 1.0 - ((age - life) / 400.0))
+            end
+            local t = inT * outT
+            if t > 0.0 then
+                local w = 0.23
+                local h = 0.032
+                local baseX = 0.88
+                local x = baseX + ((1.0 - t) * 0.08)
+                local y = 0.07 + ((i - 1) * 0.038)
+                local a = math.floor(210 * t)
+                DrawRect(x, y, w, h, 8, 10, 16, a)
+                DrawRect(x - (w / 2) + 0.0015, y, 0.003, h, 65, 130, 245, math.floor(255 * t))
+                drawText(n.text, x - (w / 2) + 0.008, y - 0.010, 0.245, 0, {235, 240, 255, math.floor(255 * t)}, false, false)
+            end
+        end
+    end
+end)
+
+AddEventHandler("onResourceStop", function(res)
+    if res == GetCurrentResourceName() then
+        destroyBannerDui()
+    end
+end)
+
+RegisterCommand("dexmenu", function()
+    menuVisible = not menuVisible
+    if menuVisible then
+        currentMenu = "main"
+        selectedIndex = 1
+        scrollOffset = 1
+        menuStack = {}
+        playerTabIndex = 1
+        onlineTabIndex = 1
+        vehicleTabIndex = 1
+        combatTabIndex = 1
+        teleportTabIndex = 1
+    end
+end, false)
+
+TriggerEvent("chat:addSuggestion", "/dexmenu", "Toggle Dex Menu v1")
